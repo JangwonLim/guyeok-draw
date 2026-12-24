@@ -64,6 +64,11 @@ html:fullscreen :is(.stage,.lists) :is([data-act=setup]:not(.end),[data-act=expo
 .cover h1{font-family:Gasoek,PlexKR,sans-serif;font-weight:400;font-size:min(13vw,26vh);line-height:1.1;margin-left:-.03em}
 .cover .btns{margin-top:4vh}
 
+/* 시작 장면 */
+.mix{position:fixed;inset:0;overflow:hidden;z-index:5}
+.mix span{position:absolute;left:0;top:0;padding:.12em .5em;font-weight:700;line-height:1.4;white-space:nowrap;will-change:transform,opacity}
+.mix button{position:absolute;right:min(4.2vw,96px);bottom:min(6.6vh,72px);font-size:clamp(16px,1.3vw,26px);min-height:clamp(44px,6vh,68px)}
+
 @media (prefers-reduced-motion:no-preference){
   .go .panel{animation:open .7s cubic-bezier(.2,.8,.2,1) both}
   .go .panel .leafy{animation:grow .9s .25s cubic-bezier(.2,.9,.25,1.05) both;transform-origin:352px 440px}

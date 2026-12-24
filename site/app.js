@@ -203,8 +203,65 @@
   const fsBtn = () => (document.fullscreenEnabled ? `<button data-act="full">${document.fullscreenElement ? '전체 화면 끄기' : '전체 화면'}</button>` : '');
   function renderCover(out) {
     $app.innerHTML = `<main class="stage">${windowHTML(0, S.seen)}<div class="cover"><h1>구역 발표</h1>
-      <div class="btns"><button class="main" data-act="go" data-no="1">구역 공개</button>${fsBtn()}<button data-act="setup">설정으로</button></div></div></main>`;
+      <div class="btns"><button class="main" data-act="next">구역 공개</button>${fsBtn()}<button data-act="setup">설정으로</button></div></div></main>`;
   }
+  /* ---------- 시작 장면: 이름 조각이 섞여 창문으로 들어간다 ----------
+     이미 뽑은 결과를 공개하기 전의 연출이다. 색, 섞이는 순서, 날아가는 칸은 모두 결과와 상관없이
+     무작위로 정해서 화면만 보고 배정이나 참석률을 짐작할 수 없다. */
+  let mixing = 0;
+  function stopMix() {
+    if (!mixing) return false;
+    clearTimeout(mixing); mixing = 0;
+    const m = document.querySelector('.mix'); if (m) m.remove();
+    return true;
+  }
+  function playMix(out) {
+    const names = Assign.shuffle(out.flatMap((d) => d.members.map((p) => p.name))), n = names.length, cover = document.querySelector('.cover');
+    if (mixing || !n || !cover || matchMedia('(prefers-reduced-motion:reduce)').matches) { go('#reveal/1'); return; }
+    cover.innerHTML = '';
+    const win = document.querySelector('.window').getBoundingClientRect(), phone = innerWidth <= 860, pad = phone ? 16 : Math.min(innerWidth * .042, 96);
+    const L = phone ? pad : cover.getBoundingClientRect().left, T = phone ? win.bottom + 20 : win.top;
+    const W = innerWidth - pad - L, H = innerHeight - (phone ? 130 : innerHeight * .15) - T;
+    // 모든 이름이 겹치지 않고 들어가는 가장 큰 글자 크기
+    const wide = Math.min(7, Math.max(3, ...names.map(len))) + 1.3, tall = 1.95;
+    let size = 46;
+    while (size > 7 && Math.floor(W / (wide * size)) * Math.floor(H / (tall * size)) < n) size -= .5;
+    const cols = Math.max(1, Math.floor(W / (wide * size))), rows = Math.ceil(n / cols), cw = W / cols, ch = Math.min(H / rows, size * 3);
+    const top = T + (H - ch * rows) / 2, rnd = (a, b) => a + Math.random() * (b - a);
+    const slot = (i) => [L + ((i % cols) + .5) * cw + rnd(-.06, .06) * cw, top + (Math.floor(i / cols) + .5) * ch + rnd(-.08, .08) * ch];
+    const ROUNDS = 3, IN = 900, TURN = 950, FLY = 900, GAP = 1500, total = IN + ROUNDS * TURN + 250 + GAP + FLY;
+    const order = [names.map((_, i) => i), ...Array.from({ length: ROUNDS }, () => Assign.shuffle(names.map((_, i) => i)))];
+    const panes = [...document.querySelectorAll('.glass')].map((g) => g.getBoundingClientRect());
+    document.body.insertAdjacentHTML('beforeend', `<div class="mix"><div aria-hidden="true" style="font-size:${size}px">${names.map((x) => `<span class="c-${'bgls'[Math.floor(Math.random() * 4)]}">${esc(x)}</span>`).join('')}</div><button data-act="next">건너뛰기</button></div>`);
+    [...document.querySelectorAll('.mix span')].forEach((el, i) => {
+      const at = ([x, y], r, k = 1) => `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-50%) rotate(${r.toFixed(1)}deg) scale(${k})`;
+      const p = order.map((o) => slot(o[i])), r = () => rnd(-5, 5), end = total, ease = 'cubic-bezier(.6,0,.3,1)', late = Math.random() * 450;
+      const kf = [{ offset: 0, opacity: 0, transform: at(p[0], rnd(-30, 30), .4) }, { offset: late / end, opacity: 0, transform: at(p[0], rnd(-30, 30), .4), easing: 'cubic-bezier(.2,.8,.2,1)' }];
+      let t = late + 400, cur = at(p[0], r());
+      kf.push({ offset: t / end, opacity: 1, transform: cur });
+      for (let k = 1; k <= ROUNDS; k++) {
+        const s0 = IN + (k - 1) * TURN + Math.random() * 180, s1 = IN + k * TURN - 40;
+        kf.push({ offset: s0 / end, opacity: 1, transform: cur, easing: 'ease-in' });
+        const [a, b] = [p[k - 1], p[k]], bend = rnd(-.28, .28);
+        kf.push({ offset: (s0 + s1) / 2 / end, opacity: 1, transform: at([(a[0] + b[0]) / 2 - (b[1] - a[1]) * bend, (a[1] + b[1]) / 2 + (b[0] - a[0]) * bend], rnd(-14, 14), 1.06), easing: 'ease-out' });
+        cur = at(b, r());
+        kf.push({ offset: s1 / end, opacity: 1, transform: cur });
+      }
+      const f0 = IN + ROUNDS * TURN + 250 + Math.random() * GAP, g = panes[Math.floor(Math.random() * panes.length)];
+      const goal = [g.left + g.width * rnd(.3, .7), g.top + g.height * rnd(.3, .7)];
+      // 날아가는 칸은 실제 배정과 무관하므로, 출발하면서 글자를 지워 색종이만 남긴다.
+      kf.push({ offset: f0 / end, opacity: 1, transform: cur, color: getComputedStyle(el).color, easing: ease });
+      kf.push({ offset: (f0 + FLY * .3) / end, color: 'transparent', easing: ease });
+      kf.push({ offset: (f0 + FLY * .85) / end, opacity: 1, transform: at(goal, rnd(-60, 60), .16) });
+      kf.push({ offset: Math.min(1, (f0 + FLY) / end), opacity: 0, transform: at(goal, 0, .05) });
+      kf.push({ offset: 1, opacity: 0, transform: at(goal, 0, .05), color: 'transparent' });
+      el.animate(kf, { duration: total, fill: 'both' });
+    });
+    document.querySelectorAll('.glass').forEach((g) => g.animate([{ backgroundColor: '#E6EBF2' }, { backgroundColor: '#BFCDE4' }, { backgroundColor: '#E6EBF2' }],
+      { duration: 500, iterations: 4, delay: IN + ROUNDS * TURN + 700 + Math.random() * 400 }));
+    mixing = setTimeout(() => { stopMix(); go('#reveal/1'); }, total + 350);
+  }
+
   // 모든 구역을 통틀어 가장 붐비는 구역도 들어가는 크기를 구해, 전 구역에 똑같이 쓴다.
   // 유난히 긴 이름은 칸을 두 개 이상 쓰게 해서 전체 글자가 작아지지 않게 한다.
   function namesLayout(out, w, h) {
@@ -345,7 +402,7 @@
       ${stop.length ? `<ul class="todo">${stop.map((s) => `<li>${esc(s)}</li>`).join('')}</ul>` : ''}
       ${S.result && !out && !stop.length ? '<p class="msg">뽑은 뒤에 설정이나 명단이 바뀌었습니다. 다시 뽑아 주세요.</p>' : ''}
       ${!stop.length && names ? `<p class="hint" style="margin:0">이름이나 구역종이 비어 있는 구역이 ${names}개 있습니다. 비워 둔 채로도 뽑을 수 있습니다.</p>` : ''}
-      <div class="act">${out ? `<button class="main" data-act="present">발표 시작</button><button data-act="list">전체 명단</button><button data-act="draw">다시 뽑기</button>` : `<button class="main" data-act="draw"${stop.length ? ' disabled' : ''}>구역 뽑기</button>`}</div>
+      <div class="act">${out ? `<button class="main" data-act="present">발표 시작</button><button data-act="list">전체 명단</button>${S.seen ? '<button data-act="again">처음부터 다시 발표</button>' : ''}<button data-act="draw">다시 뽑기</button>` : `<button class="main" data-act="draw"${stop.length ? ' disabled' : ''}>구역 뽑기</button>`}</div>
       ${out ? `<p class="hint" style="margin:28px 0 8px">배정 균형입니다. 이 표는 설정 화면에만 나오고, 발표 화면과 명단에는 참석률이 나오지 않습니다.</p>
       <div class="scroll"><table><thead><tr><th>구역</th><th>나이대</th><th>인원</th><th>남</th><th>여</th><th>예배 평균</th><th>모임 평균</th></tr></thead><tbody>${out.map((d) => `<tr><td>${d.no}구역 ${esc(d.name)}</td><td>${bandShort(d.band)}</td><td>${d.members.length}</td><td>${d.members.filter((p) => p.gender === 'M').length}</td><td>${d.members.filter((p) => p.gender === 'F').length}</td><td>${d.members.length ? pct(d, 'worship') + '%' : '-'}</td><td>${d.members.length ? pct(d, 'meeting') + '%' : '-'}</td></tr>`).join('')}</tbody></table></div>` : ''}`;
   }
@@ -500,6 +557,7 @@
   const go = (h) => { if (location.hash === h) route(); else location.hash = h; };
   const here = () => { const [v, n] = location.hash.slice(1).split('/'); return { v: v || 'setup', n: parseInt(n, 10) || 0 }; };
   function route() {
+    stopMix();
     const { v, n } = here(), out = v === 'setup' ? null : outcome();
     if (!out) { if (v !== 'setup') history.replaceState(null, '', '#setup'); renderSetup(); }
     else if (v === 'list') renderList(out, Math.min(Math.max(1, n), listPages(out).length));
@@ -513,6 +571,8 @@
     if (!out) return;
     if (v === 'reveal') {
       const cur = Math.min(Math.max(0, n), out.length) + dir;
+      if (mixing) { stopMix(); go('#reveal/' + Math.max(0, cur)); return; }
+      if (cur === 1 && dir > 0 && !S.seen) { playMix(out); return; }
       if (cur > out.length) go('#list/1'); else if (cur >= 0) go('#reveal/' + cur);
     } else if (v === 'list') {
       const cur = Math.max(1, n) + dir;
@@ -523,7 +583,8 @@
   const changed = () => { save(); renderSetup(); };
   const actions = {
     go: (d) => go('#reveal/' + d.no), next: () => step(1), prev: () => step(-1),
-    setup: askSetup, stay: closeAsk, leave: () => { closeAsk(); if (document.fullscreenElement) document.exitFullscreen(); go('#setup'); }, list: () => go('#list/1'), present: () => go('#reveal/0'), export: exportXlsx,
+    setup: askSetup, stay: closeAsk, leave: () => { closeAsk(); if (document.fullscreenElement) document.exitFullscreen(); go('#setup'); }, list: () => go('#list/1'), present: () => go('#reveal/0'),
+    again: () => { S.seen = 0; save(false); go('#reveal/0'); }, export: exportXlsx,
     full: () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()),
     draw, demo: () => { location.href = location.pathname + '?demo'; }, exitDemo: () => { location.href = location.pathname; }, demoFile,
     pick: () => document.getElementById('file').click(),
