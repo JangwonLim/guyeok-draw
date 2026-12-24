@@ -14,16 +14,34 @@
       .map((b) => ({ from: b.from, to: b.to, districts: Array.from({ length: b.n }, blank) })),
     file: null,   // {name, sheets:[{name,rows}], sheet, header, map}
     fixes: {},    // 행 번호 -> {year, gender, use}
+    keep: 14, at: 0, // 보관 일수, 마지막으로 바꾼 때
     rules: [],    // 수동 지정 [{ids:[행 번호], to: 구역 id 또는 ''(같은 구역이기만 하면 됨)}]
     result: null, // {sig, groups:[[personId]]}
     seen: 0,
   });
+  // 자동 삭제: 마지막으로 바꾼 지 정해진 날이 지나면 저장된 내용을 통째로 지운다.
+  // 서버가 없어 사이트가 열려 있거나 다시 열릴 때만 지울 수 있다. 그래서 화면에 그리기 전에 먼저 확인한다.
+  const KEEP = [1, 7, 14, 30], DAY = 864e5;
+  const deadline = (st) => (st.at || Date.now()) + (KEEP.includes(st.keep) ? st.keep : 14) * DAY;
+  function purge() {
+    let mine = false;
+    ['guyeok-draw-v1', 'guyeok-draw-v1-demo'].forEach((k) => {
+      try {
+        const st = JSON.parse(localStorage.getItem(k));
+        if (st && Date.now() > deadline(st)) { localStorage.removeItem(k); mine = mine || k === KEY; }
+      } catch (e) { localStorage.removeItem(k); }
+    });
+    return mine;
+  }
+  const expired = purge();
   let S;
   try { S = JSON.parse(localStorage.getItem(KEY)) || fresh(); } catch (e) { S = fresh(); }
   // 예전에 저장한 내용에는 없는 값
   S.rules = S.rules || [];
   S.bands.forEach((b) => b.districts.forEach((d) => (d.id = d.id || uid())));
-  let notice = '', ruleNote = {};
+  S.keep = KEEP.includes(S.keep) ? S.keep : 14;
+  const EXPIRED = '보관 기간이 지나 저장된 명단과 결과를 자동으로 지웠습니다.';
+  let notice = expired ? EXPIRED : '', ruleNote = {};
   const isCount = (h) => /count|days|횟수|일수/i.test(String(h || ''));
   // 예전 버전이 참석률 대신 참석 횟수 열을 골라 저장한 경우 한 번만 바로잡는다.
   if (S.file && !S.mapFixed) {
@@ -33,8 +51,10 @@
     if (moved.length) notice = `참석 횟수로 잘못 읽던 열을 참석률(${moved.map((k) => head[best[k]]).join(', ')})로 바꿨습니다.${S.result ? ' 구역을 다시 뽑아 주세요.' : ''}`;
   }
   S.mapFixed = true;
-  const save = () => {
+  // 내용을 바꾼 때부터 보관 기간을 다시 센다. (열어 보기만 한 것은 세지 않는다)
+  const save = (touch = true) => {
     S.mapFixed = true;
+    if (touch || !S.at) S.at = Date.now();
     try { localStorage.setItem(KEY, JSON.stringify(S)); }
     catch (e) { console.warn('저장 실패', e); }
   };
@@ -255,6 +275,7 @@
       <div class="top"><h1>구역 뽑기</h1>${DEMO ? '' : '<button class="demobtn" data-act="demo">데모 보기</button>'}</div>
       ${DEMO ? `<div class="demo"><p><b>데모입니다.</b> 가상 인물 명단이고, 실제 명단과 따로 저장됩니다.</p><div class="under"><button data-act="reset">데모 처음으로</button><button data-act="demoFile">데모 엑셀 받기</button><button data-act="exitDemo">데모 나가기</button></div></div>`
         : '<p class="intro">명단은 이 브라우저 안에서만 처리하고 저장합니다. 외부로 보내지 않습니다.</p>'}
+      ${notice ? `<p class="msg notice" role="alert">${esc(notice)}</p>` : ''}
       <section><h2>나이대와 구역</h2>
         <p class="hint">나이대마다 구역을 따로 둡니다. 앞 연도를 비우면 "이전 출생 모두", 뒤 연도를 비우면 "이후 출생 모두"가 됩니다. 엑셀에서 구역 이름, 구역종, 부구역종 칸을 복사해 붙여넣으면 여러 줄이 한 번에 채워집니다.</p>
         ${S.bands.map((b, bi) => `<div class="band"><div class="bandhead">
@@ -272,11 +293,11 @@
         <div class="drop" id="drop"><p>${S.file ? `${esc(S.file.name)}<small id="filecount"></small>` : '파일을 여기로 끌어다 놓으세요'}</p>
           <button class="main" data-act="pick">${S.file ? '다른 파일 선택' : '파일 선택'}</button>
           <input type="file" id="file" accept=".xlsx,.xls,.xlsm,.csv" hidden></div>
-        ${notice ? `<p class="msg" role="alert">${esc(notice)}</p>` : ''}
         ${S.file ? mapHTML() : ''}<div id="roster"></div></section>
       <section><h2>수동 지정</h2><p class="hint">돌봄이 필요한 사람을 특정 구역에 보내거나, 꼭 같은 구역이어야 하는 사람들을 묶습니다. 묶은 사람들은 본인들 나이대의 구역에만 갈 수 있습니다. 나머지 사람은 이 지정을 지킨 채로 고르게 나눕니다. 발표 화면과 명단에는 표시되지 않습니다.</p><div id="manual"></div></section>
       <section id="result"></section>
-      ${DEMO ? '' : '<button class="text" data-act="reset">모든 내용 지우기</button>'}
+      ${DEMO ? '' : `<section><h2>보관과 삭제</h2><p class="hint">명단과 결과는 이 브라우저에 남습니다. 여러 사람이 쓰는 컴퓨터라면 발표가 끝난 뒤 바로 지워 주세요.</p>
+        <div class="keep"><label>자동 삭제 <select data-keep>${KEEP.map((n) => `<option value="${n}"${n === S.keep ? ' selected' : ''}>${n}일 뒤</option>`).join('')}</select></label><button data-act="reset">모든 내용 지우기</button></div><p class="tip" id="until"></p></section>`}
     </div></main>`;
     notice = '';
     refresh();
@@ -291,6 +312,8 @@
   function refresh() {
     const ppl = people(), used = ppl.filter((p) => p.use), stop = blockers(ppl), all = districts();
     document.getElementById('preview').innerHTML = windowHTML(0, 0);
+    const until = document.getElementById('until'), t = new Date(deadline(S));
+    if (until) until.textContent = `더 바꾸지 않으면 ${t.getMonth() + 1}월 ${t.getDate()}일 이후 사이트를 열 때 모두 지워집니다. 내용을 바꾸면 다시 셉니다.`;
     let start = 1;
     S.bands.forEach((b, i) => {
       const n = b.districts.length, c = used.filter((p) => p.bi === i).length, lo = Math.floor(c / (n || 1)), hi = Math.ceil(c / (n || 1));
@@ -445,17 +468,18 @@
     XLSX.utils.book_append_sheet(wb, ws, '명단'); XLSX.writeFile(wb, '데모_명단.xlsx');
   }
   function exportXlsx() {
-    const out = outcome(), all = [['구역', '구역 이름', '나이대', '역할', '이름', '성별', '출생연도']];
+    // 나눠 줄 수 있도록 성별, 나이, 참석률은 넣지 않는다.
+    const out = outcome(), all = [['구역', '구역 이름', '역할', '이름']];
     out.forEach((d) => {
-      [['구역종', d.leader], ['부구역종', d.vice]].forEach(([r, n]) => n.trim() && all.push([d.no, d.name, bandLabel(d.band), r, n, '', '']));
-      d.members.forEach((p) => all.push([d.no, d.name, bandLabel(d.band), '구역원', p.name, p.gender, p.year]));
+      [['구역종', d.leader], ['부구역종', d.vice]].forEach(([r, n]) => n.trim() && all.push([d.no, d.name, r, n]));
+      d.members.forEach((p) => all.push([d.no, d.name, '구역원', p.name]));
     });
     const depth = Math.max(...out.map((d) => d.members.length));
     const grid = [out.map((d) => `${d.no}구역 ${d.name}`), out.map((d) => d.leader), out.map((d) => d.vice), ...Array.from({ length: depth }, (_, i) => out.map((d) => (d.members[i] ? d.members[i].name : '')))]
       .map((r, i) => [['구역', '구역종', '부구역종'][i] || (i === 3 ? '구역원' : ''), ...r]);
     const wb = XLSX.utils.book_new();
     const a = XLSX.utils.aoa_to_sheet(grid), b = XLSX.utils.aoa_to_sheet(all);
-    a['!cols'] = grid[0].map(() => ({ wch: 14 })); b['!cols'] = [6, 14, 18, 10, 12, 6, 10].map((wch) => ({ wch }));
+    a['!cols'] = grid[0].map(() => ({ wch: 14 })); b['!cols'] = [6, 14, 10, 12].map((wch) => ({ wch }));
     XLSX.utils.book_append_sheet(wb, a, '구역별'); XLSX.utils.book_append_sheet(wb, b, '전체 목록');
     XLSX.writeFile(wb, '구역배정_결과.xlsx');
   }
@@ -528,6 +552,7 @@
     if (t.id === 'file') { loadFile(t.files[0]); t.value = ''; }
     else if (d.map) { S.file.map[d.map] = +t.value; t.classList.toggle('bad', +t.value < 0); save(); refresh(); }
     else if (d.sheet != null) { const f = S.file; f.sheet = +t.value; const h = Sheet.findHeader(f.sheets[f.sheet].rows); f.header = h.row; f.map = Sheet.guessColumns(f.sheets[f.sheet].rows[h.row]); S.fixes = {}; S.rules = []; changed(); }
+    else if (d.keep != null) { S.keep = +t.value; save(); refresh(); }
     else if (d.to != null) { S.rules[d.to].to = t.value; ruleNote = {}; save(); refresh(); }
     else if (d.fix === 'gender') { (S.fixes[d.id] = S.fixes[d.id] || {}).gender = t.value || null; save(); refresh(); }
   });
@@ -573,6 +598,9 @@
   window.addEventListener('hashchange', route);
   window.addEventListener('resize', () => { fitList(); fitNames(); });
   if (document.fonts) document.fonts.ready.then(() => { fitList(); fitNames(); });
-  if (S.file) save();
+  if (S.file || S.bands.some((b) => b.districts.some((d) => d.name || d.leader || d.vice))) save(false);
+  const sweep = () => { if (purge()) { S = fresh(); ruleNote = {}; notice = EXPIRED; go('#setup'); } };
+  setInterval(sweep, 6e4);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) sweep(); });
   route();
 })();
