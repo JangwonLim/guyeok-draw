@@ -208,12 +208,52 @@
   /* ---------- 시작 장면: 이름 조각이 섞여 창문으로 들어간다 ----------
      이미 뽑은 결과를 공개하기 전의 연출이다. 색, 섞이는 순서, 날아가는 칸은 모두 결과와 상관없이
      무작위로 정해서 화면만 보고 배정이나 참석률을 짐작할 수 없다. */
-  let mixing = 0;
+  let mixing = 0, hush = null, audio = null;
   function stopMix() {
     if (!mixing) return false;
     clearTimeout(mixing); mixing = 0;
+    if (hush) { hush(); hush = null; }
     const m = document.querySelector('.mix'); if (m) m.remove();
     return true;
+  }
+  // 카드 섞는 소리. 음원 파일 없이 짧은 잡음을 겹쳐 만든다. 돌려주는 함수를 부르면 소리가 멎는다.
+  function shuffleSound(turn, total) {
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      audio = audio || new AC();
+      if (audio.state === 'suspended') audio.resume().catch(() => {});
+      const LOUD = 2.6, c = audio, t0 = c.currentTime + .03, rnd = (a, b) => a + Math.random() * (b - a);
+      const out = c.createGain(), soft = c.createBiquadFilter(), comp = c.createDynamicsCompressor();
+      // 날카로운 높은 소리를 깎아 두툼한 종이 느낌을 낸다
+      soft.type = 'lowpass'; soft.frequency.value = 2600; soft.Q.value = .5;
+      out.gain.value = LOUD; out.connect(soft); soft.connect(comp); comp.connect(c.destination);
+      const noise = c.createBuffer(1, c.sampleRate, c.sampleRate), data = noise.getChannelData(0);
+      for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+      // 잡음 한 토막: at(초)부터 len초, type 필터 freq, 크기 vol, 커지는 시간 rise
+      const puff = (at, len, type, freq, q, vol, rise) => {
+        const n = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
+        n.buffer = noise; f.type = type; f.frequency.value = freq; f.Q.value = q;
+        g.gain.setValueAtTime(.0001, t0 + at);
+        g.gain.exponentialRampToValueAtTime(vol, t0 + at + rise);
+        g.gain.exponentialRampToValueAtTime(.0001, t0 + at + len);
+        n.connect(f); f.connect(g); g.connect(out);
+        n.start(t0 + at, rnd(0, .9 - Math.min(.8, len)), len + .02);
+      };
+      // 카드 한 장: 두툼한 몸통 소리에 종이가 스치는 소리를 조금 얹는다
+      const snap = (at, vol) => { puff(at, rnd(.045, .07), 'bandpass', rnd(420, 820), .9, vol, .005); puff(at, rnd(.025, .04), 'bandpass', rnd(1300, 2100), .8, vol * .38, .004); };
+      // 한 번 섞을 때마다 카드가 차르륵 넘어간다
+      for (let k = 1; k < turn.length; k++) {
+        const a = turn[k - 1] / 1000, d = (turn[k] - turn[k - 1]) / 1000, span = Math.min(d * .8, .75), n = Math.round(7 + span * 15), from = a + (d - span) * .45;
+        puff(from, span, 'bandpass', 650, .5, .12, span * .5);
+        for (let i = 0; i < n; i++) { const x = i / (n - 1); snap(from + span * x ** .85 + rnd(0, .008), rnd(.3, .55) * (.55 + .45 * Math.sin(Math.PI * x))); }
+      }
+      // 창문으로 날아갈 때는 가볍게 스치는 소리, 끝에는 카드를 툭 모으는 소리
+      const fly = turn[turn.length - 1] / 1000 + .25, end = total / 1000;
+      for (let i = 0; i < 34; i++) snap(fly + rnd(0, 1.5), rnd(.1, .24));
+      puff(fly, .85, 'bandpass', 550, .5, .14, .4); puff(fly + .75, .85, 'bandpass', 750, .5, .14, .4);
+      puff(end - .08, .16, 'lowpass', 300, .8, .9, .008); puff(end + .1, .2, 'lowpass', 240, .8, .9, .008);
+      return () => { const t = c.currentTime; out.gain.cancelScheduledValues(t); out.gain.setValueAtTime(LOUD, t); out.gain.linearRampToValueAtTime(0, t + .08); setTimeout(() => out.disconnect(), 200); };
+    } catch (e) { return null; } // 소리가 안 되는 브라우저에서도 장면은 그대로 진행한다
   }
   function playMix(out) {
     const names = Assign.shuffle(out.flatMap((d) => d.members.map((p) => p.name))), n = names.length, cover = document.querySelector('.cover');
@@ -229,7 +269,11 @@
     const cols = Math.max(1, Math.floor(W / (wide * size))), rows = Math.ceil(n / cols), cw = W / cols, ch = Math.min(H / rows, size * 3);
     const top = T + (H - ch * rows) / 2, rnd = (a, b) => a + Math.random() * (b - a);
     const slot = (i) => [L + ((i % cols) + .5) * cw + rnd(-.06, .06) * cw, top + (Math.floor(i / cols) + .5) * ch + rnd(-.08, .08) * ch];
-    const ROUNDS = 3, IN = 900, TURN = 950, FLY = 900, GAP = 1500, total = IN + ROUNDS * TURN + 250 + GAP + FLY;
+    const ROUNDS = 12, IN = 900, FLY = 900, GAP = 1500;
+    // 처음엔 천천히(1.3초), 갈수록 빠르게(0.32초) 섞는다. turn[k]는 k번째로 섞기 시작하는 때.
+    const turn = [IN];
+    for (let k = 0; k < ROUNDS; k++) turn.push(turn[k] + 1300 * (320 / 1300) ** (k / (ROUNDS - 1)));
+    const mixed = turn[ROUNDS], total = mixed + 250 + GAP + FLY;
     const order = [names.map((_, i) => i), ...Array.from({ length: ROUNDS }, () => Assign.shuffle(names.map((_, i) => i)))];
     const panes = [...document.querySelectorAll('.glass')].map((g) => g.getBoundingClientRect());
     document.body.insertAdjacentHTML('beforeend', `<div class="mix"><div aria-hidden="true" style="font-size:${size}px">${names.map((x) => `<span class="c-${'bgls'[Math.floor(Math.random() * 4)]}">${esc(x)}</span>`).join('')}</div><button data-act="next">건너뛰기</button></div>`);
@@ -240,25 +284,26 @@
       let t = late + 400, cur = at(p[0], r());
       kf.push({ offset: t / end, opacity: 1, transform: cur });
       for (let k = 1; k <= ROUNDS; k++) {
-        const s0 = IN + (k - 1) * TURN + Math.random() * 180, s1 = IN + k * TURN - 40;
+        const d = turn[k] - turn[k - 1], s0 = turn[k - 1] + Math.random() * d * .18, s1 = turn[k] - d * .04;
         kf.push({ offset: s0 / end, opacity: 1, transform: cur, easing: 'ease-in' });
         const [a, b] = [p[k - 1], p[k]], bend = rnd(-.28, .28);
         kf.push({ offset: (s0 + s1) / 2 / end, opacity: 1, transform: at([(a[0] + b[0]) / 2 - (b[1] - a[1]) * bend, (a[1] + b[1]) / 2 + (b[0] - a[0]) * bend], rnd(-14, 14), 1.06), easing: 'ease-out' });
         cur = at(b, r());
         kf.push({ offset: s1 / end, opacity: 1, transform: cur });
       }
-      const f0 = IN + ROUNDS * TURN + 250 + Math.random() * GAP, g = panes[Math.floor(Math.random() * panes.length)];
+      const f0 = mixed + 250 + Math.random() * GAP, g = panes[Math.floor(Math.random() * panes.length)];
       const goal = [g.left + g.width * rnd(.3, .7), g.top + g.height * rnd(.3, .7)];
-      // 날아가는 칸은 실제 배정과 무관하므로, 출발하면서 글자를 지워 색종이만 남긴다.
-      kf.push({ offset: f0 / end, opacity: 1, transform: cur, color: getComputedStyle(el).color, easing: ease });
-      kf.push({ offset: (f0 + FLY * .3) / end, color: 'transparent', easing: ease });
+      // 날아가는 칸은 실제 배정과 무관하므로, 출발하기 전에 글자를 지워 색종이만 남긴다.
+      kf.push({ offset: (f0 - 240) / end, opacity: 1, transform: cur, color: getComputedStyle(el).color });
+      kf.push({ offset: f0 / end, opacity: 1, transform: cur, color: 'transparent', easing: ease });
       kf.push({ offset: (f0 + FLY * .85) / end, opacity: 1, transform: at(goal, rnd(-60, 60), .16) });
       kf.push({ offset: Math.min(1, (f0 + FLY) / end), opacity: 0, transform: at(goal, 0, .05) });
       kf.push({ offset: 1, opacity: 0, transform: at(goal, 0, .05), color: 'transparent' });
       el.animate(kf, { duration: total, fill: 'both' });
     });
     document.querySelectorAll('.glass').forEach((g) => g.animate([{ backgroundColor: '#E6EBF2' }, { backgroundColor: '#BFCDE4' }, { backgroundColor: '#E6EBF2' }],
-      { duration: 500, iterations: 4, delay: IN + ROUNDS * TURN + 700 + Math.random() * 400 }));
+      { duration: 500, iterations: 4, delay: mixed + 700 + Math.random() * 400 }));
+    hush = shuffleSound(turn, total);
     mixing = setTimeout(() => { stopMix(); go('#reveal/1'); }, total + 350);
   }
 
