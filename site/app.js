@@ -209,17 +209,20 @@
   /* ---------- 항아리 제비뽑기 (jar.js): 구역을 처음 공개할 때만 나온다 ---------- */
   let jar = null;
   const stopJar = () => { if (jar) jar.stop(); jar = null; document.querySelectorAll('.jar').forEach((x) => x.remove()); };
-  function playJar(out, no) {
-    const d = out[no - 1], band = out.filter((x) => x.bi === d.bi), stage = document.querySelector('.stage');
-    const from = band.filter((x) => x.no < no).reduce((n, x) => n + x.members.length, 0);
-    const done = () => { jar = null; stage.inert = false; stage.classList.replace('wait', 'go'); };
-    stage.inert = true;
+  // put은 결과 화면을 그리는 함수. 항아리 장면이 화면을 다 덮은 뒤에 불러서, 뽑기 전에 결과가 비치지 않게 한다.
+  function playJar(out, no, put) {
+    const d = out[no - 1], band = out.filter((x) => x.bi === d.bi), from = band.filter((x) => x.no < no).reduce((n, x) => n + x.members.length, 0);
+    const old = $app.firstElementChild;
+    let ready = false;
+    const covered = () => { if (ready) return; ready = true; put(); document.querySelector('.stage').inert = true; };
+    const done = () => { covered(); jar = null; const st = document.querySelector('.stage'); st.inert = false; st.classList.replace('wait', 'go'); };
+    if (old) old.inert = true;
     try {
       jar = Jar.play({
         names: band.flatMap((x) => x.members.map((p) => p.name)), from, count: d.members.length,
         title: d.title, lead: leads(d), groups: out.map((x) => x.members.map((p) => p.name)),
         intro: !from, // 나이대가 바뀌면 그 나이대 이름을 새로 넣고 섞는다
-        done,
+        covered, done,
       });
     } catch (e) { console.error(e); stopJar(); done(); } // 장면이 안 나와도 결과는 보여준다
   }
@@ -252,15 +255,17 @@
     const d = out[no - 1], m = d.members, first = no > S.seen;
     if (first) { S.seen = no; save(); }
     const show = first && m.length && !matchMedia('(prefers-reduced-motion:reduce)').matches;
-    $app.innerHTML = `<main class="stage${show ? ' wait' : first ? ' go' : ''}">${windowHTML(no, S.seen)}<section class="right" aria-live="polite">
+    const put = () => {
+      $app.innerHTML = `<main class="stage${show ? ' wait' : first ? ' go' : ''}">${windowHTML(no, S.seen)}<section class="right" aria-live="polite">
       <div class="panel c-${combo(no)[0]}">${bigLeaf(no)}
         <h1 style="--len:${len(d.title)}">${esc(d.title)}</h1>
         <div class="lead">${leads(d).map(([k, v]) => `<p><span>${k}</span>${esc(v)}</p>`).join('')}</div></div>
       <div class="names"><ul style="--gap:${show ? '.02' : Math.min(.14, 1.6 / (m.length || 1)).toFixed(3)}s">${m.map((p, i) => `<li style="--i:${i}">${esc(p.name)}</li>`).join('')}</ul></div>
       <div class="foot"><div class="btns">${fsBtn()}<button data-act="prev">이전</button><button class="main" data-act="next">${no < out.length ? '다음 구역' : '전체 명단 보기'}</button></div></div>
     </section></main>`;
-    fitNames();
-    if (show) playJar(out, no);
+      fitNames();
+    };
+    if (show) playJar(out, no, put); else put();
   }
 
   /* ---------- 전체 명단: 구역 번호순으로, 되도록 3페이지 안에 고르게 나눈다 ---------- */
