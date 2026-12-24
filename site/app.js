@@ -201,65 +201,31 @@
 
   /* ---------- 발표 화면 ---------- */
   const fsBtn = () => (document.fullscreenEnabled ? `<button data-act="full">${document.fullscreenElement ? '전체 화면 끄기' : '전체 화면'}</button>` : '');
-  function renderCover(out) {
+  const leads = (d) => [['구역종', d.leader], ['부구역종', d.vice]].filter((x) => x[1].trim());
+  function renderCover() {
+    if (document.fonts) [500, 700].forEach((w) => document.fonts.load(`${w} 20px PlexKR`, '가').catch(() => {})); // 항아리 장면에 쓸 글꼴을 미리 받아 둔다
     $app.innerHTML = `<main class="stage">${windowHTML(0, S.seen)}<div class="cover"><h1>구역 발표</h1>
       <div class="btns"><button class="main" data-act="next">구역 공개</button>${fsBtn()}<button data-act="setup">설정으로</button></div></div></main>`;
   }
-  /* ---------- 시작 장면: 이름 조각이 섞여 창문으로 들어간다 ----------
-     이미 뽑은 결과를 공개하기 전의 연출이다. 색, 섞이는 순서, 날아가는 칸은 모두 결과와 상관없이
-     무작위로 정해서 화면만 보고 배정이나 참석률을 짐작할 수 없다. */
-  let mixing = 0;
-  function stopMix() {
-    if (!mixing) return false;
-    clearTimeout(mixing); mixing = 0;
-    const m = document.querySelector('.mix'); if (m) m.remove();
-    return true;
-  }
-  function playMix(out) {
-    const names = Assign.shuffle(out.flatMap((d) => d.members.map((p) => p.name))), n = names.length, cover = document.querySelector('.cover');
-    if (mixing || !n || !cover || matchMedia('(prefers-reduced-motion:reduce)').matches) { go('#reveal/1'); return; }
-    cover.innerHTML = '';
-    const win = document.querySelector('.window').getBoundingClientRect(), phone = innerWidth <= 860, pad = phone ? 16 : Math.min(innerWidth * .042, 96);
-    const L = phone ? pad : cover.getBoundingClientRect().left, T = phone ? win.bottom + 20 : win.top;
-    const W = innerWidth - pad - L, H = innerHeight - (phone ? 130 : innerHeight * .15) - T;
-    // 모든 이름이 겹치지 않고 들어가는 가장 큰 글자 크기
-    const wide = Math.min(7, Math.max(3, ...names.map(len))) + 1.3, tall = 1.95;
-    let size = 46;
-    while (size > 7 && Math.floor(W / (wide * size)) * Math.floor(H / (tall * size)) < n) size -= .5;
-    const cols = Math.max(1, Math.floor(W / (wide * size))), rows = Math.ceil(n / cols), cw = W / cols, ch = Math.min(H / rows, size * 3);
-    const top = T + (H - ch * rows) / 2, rnd = (a, b) => a + Math.random() * (b - a);
-    const slot = (i) => [L + ((i % cols) + .5) * cw + rnd(-.06, .06) * cw, top + (Math.floor(i / cols) + .5) * ch + rnd(-.08, .08) * ch];
-    const ROUNDS = 3, IN = 900, TURN = 950, FLY = 900, GAP = 1500, total = IN + ROUNDS * TURN + 250 + GAP + FLY;
-    const order = [names.map((_, i) => i), ...Array.from({ length: ROUNDS }, () => Assign.shuffle(names.map((_, i) => i)))];
-    const panes = [...document.querySelectorAll('.glass')].map((g) => g.getBoundingClientRect());
-    document.body.insertAdjacentHTML('beforeend', `<div class="mix"><div aria-hidden="true" style="font-size:${size}px">${names.map((x) => `<span class="c-${'bgls'[Math.floor(Math.random() * 4)]}">${esc(x)}</span>`).join('')}</div><button data-act="next">건너뛰기</button></div>`);
-    [...document.querySelectorAll('.mix span')].forEach((el, i) => {
-      const at = ([x, y], r, k = 1) => `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-50%) rotate(${r.toFixed(1)}deg) scale(${k})`;
-      const p = order.map((o) => slot(o[i])), r = () => rnd(-5, 5), end = total, ease = 'cubic-bezier(.6,0,.3,1)', late = Math.random() * 450;
-      const kf = [{ offset: 0, opacity: 0, transform: at(p[0], rnd(-30, 30), .4) }, { offset: late / end, opacity: 0, transform: at(p[0], rnd(-30, 30), .4), easing: 'cubic-bezier(.2,.8,.2,1)' }];
-      let t = late + 400, cur = at(p[0], r());
-      kf.push({ offset: t / end, opacity: 1, transform: cur });
-      for (let k = 1; k <= ROUNDS; k++) {
-        const s0 = IN + (k - 1) * TURN + Math.random() * 180, s1 = IN + k * TURN - 40;
-        kf.push({ offset: s0 / end, opacity: 1, transform: cur, easing: 'ease-in' });
-        const [a, b] = [p[k - 1], p[k]], bend = rnd(-.28, .28);
-        kf.push({ offset: (s0 + s1) / 2 / end, opacity: 1, transform: at([(a[0] + b[0]) / 2 - (b[1] - a[1]) * bend, (a[1] + b[1]) / 2 + (b[0] - a[0]) * bend], rnd(-14, 14), 1.06), easing: 'ease-out' });
-        cur = at(b, r());
-        kf.push({ offset: s1 / end, opacity: 1, transform: cur });
-      }
-      const f0 = IN + ROUNDS * TURN + 250 + Math.random() * GAP, g = panes[Math.floor(Math.random() * panes.length)];
-      const goal = [g.left + g.width * rnd(.3, .7), g.top + g.height * rnd(.3, .7)];
-      // 날아가는 칸은 실제 배정과 무관하므로, 출발하면서 글자를 지워 색종이만 남긴다.
-      kf.push({ offset: f0 / end, opacity: 1, transform: cur, color: getComputedStyle(el).color, easing: ease });
-      kf.push({ offset: (f0 + FLY * .3) / end, color: 'transparent', easing: ease });
-      kf.push({ offset: (f0 + FLY * .85) / end, opacity: 1, transform: at(goal, rnd(-60, 60), .16) });
-      kf.push({ offset: Math.min(1, (f0 + FLY) / end), opacity: 0, transform: at(goal, 0, .05) });
-      kf.push({ offset: 1, opacity: 0, transform: at(goal, 0, .05), color: 'transparent' });
-      el.animate(kf, { duration: total, fill: 'both' });
-    });
-    document.querySelectorAll('.glass').forEach((g) => g.animate([{ backgroundColor: '#E6EBF2' }, { backgroundColor: '#BFCDE4' }, { backgroundColor: '#E6EBF2' }],
-      { duration: 500, iterations: 4, delay: IN + ROUNDS * TURN + 700 + Math.random() * 400 }));
-    mixing = setTimeout(() => { stopMix(); go('#reveal/1'); }, total + 350);
+  /* ---------- 항아리 제비뽑기 (jar.js): 구역을 처음 공개할 때만 나온다 ---------- */
+  let jar = null;
+  const stopJar = () => { if (jar) jar.stop(); jar = null; document.querySelectorAll('.jar').forEach((x) => x.remove()); };
+  // put은 결과 화면을 그리는 함수. 항아리 장면이 화면을 다 덮은 뒤에 불러서, 뽑기 전에 결과가 비치지 않게 한다.
+  function playJar(out, no, put) {
+    const d = out[no - 1], band = out.filter((x) => x.bi === d.bi), from = band.filter((x) => x.no < no).reduce((n, x) => n + x.members.length, 0);
+    const old = $app.firstElementChild;
+    let ready = false;
+    const covered = () => { if (ready) return; ready = true; put(); document.querySelector('.stage').inert = true; };
+    const done = () => { covered(); jar = null; const st = document.querySelector('.stage'); st.inert = false; st.classList.replace('wait', 'go'); };
+    if (old) old.inert = true;
+    try {
+      jar = Jar.play({
+        names: band.flatMap((x) => x.members.map((p) => p.name)), from, count: d.members.length,
+        title: d.title, lead: leads(d), groups: out.map((x) => x.members.map((p) => p.name)),
+        intro: !from, // 나이대가 바뀌면 그 나이대 이름을 새로 넣고 섞는다
+        covered, done,
+      });
+    } catch (e) { console.error(e); stopJar(); done(); } // 장면이 안 나와도 결과는 보여준다
   }
 
   // 모든 구역을 통틀어 가장 붐비는 구역도 들어가는 크기를 구해, 전 구역에 똑같이 쓴다.
@@ -289,15 +255,18 @@
   function renderReveal(out, no) {
     const d = out[no - 1], m = d.members, first = no > S.seen;
     if (first) { S.seen = no; save(); }
-    const lead = [['구역종', d.leader], ['부구역종', d.vice]].filter((x) => x[1].trim());
-    $app.innerHTML = `<main class="stage${first ? ' go' : ''}">${windowHTML(no, S.seen)}<section class="right" aria-live="polite">
+    const show = first && m.length && !matchMedia('(prefers-reduced-motion:reduce)').matches;
+    const put = () => {
+      $app.innerHTML = `<main class="stage${show ? ' wait' : first ? ' go' : ''}">${windowHTML(no, S.seen)}<section class="right" aria-live="polite">
       <div class="panel c-${combo(no)[0]}">${bigLeaf(no)}
         <h1 style="--len:${len(d.title)}">${esc(d.title)}</h1>
-        <div class="lead">${lead.map(([k, v]) => `<p><span>${k}</span>${esc(v)}</p>`).join('')}</div></div>
-      <div class="names"><ul style="--gap:${Math.min(.14, 1.6 / (m.length || 1)).toFixed(3)}s">${m.map((p, i) => `<li style="--i:${i}">${esc(p.name)}</li>`).join('')}</ul></div>
+        <div class="lead">${leads(d).map(([k, v]) => `<p><span>${k}</span>${esc(v)}</p>`).join('')}</div></div>
+      <div class="names"><ul style="--gap:${show ? '.02' : Math.min(.14, 1.6 / (m.length || 1)).toFixed(3)}s">${m.map((p, i) => `<li style="--i:${i}">${esc(p.name)}</li>`).join('')}</ul></div>
       <div class="foot"><div class="btns">${fsBtn()}<button data-act="prev">이전</button><button class="main" data-act="next">${no < out.length ? '다음 구역' : '전체 명단 보기'}</button></div></div>
     </section></main>`;
-    fitNames();
+      fitNames();
+    };
+    if (show) playJar(out, no, put); else put();
   }
 
   /* ---------- 전체 명단: 구역 번호순으로, 되도록 3페이지 안에 고르게 나눈다 ---------- */
@@ -311,7 +280,7 @@
     $app.innerHTML = `<main class="lists"><header><h1>전체 명단</h1></header>
       <div class="cards" style="--cols:${cols}">${ds.map((d) => `<article class="card"><div class="arch c-${combo(d.no)[0]}">${smallLeaf(d.no)}</div><div>
         <h2>${esc(d.title)}</h2>
-        <p class="ld">${[['구역종', d.leader], ['부구역종', d.vice]].filter((x) => x[1].trim()).map(([k, v]) => `${k} <b>${esc(v)}</b>`).join('&ensp;')}</p>
+        <p class="ld">${leads(d).map(([k, v]) => `${k} <b>${esc(v)}</b>`).join('&ensp;')}</p>
         <ul>${d.members.map((p) => `<li>${esc(p.name)}</li>`).join('')}</ul></div></article>`).join('')}</div>
       <div class="foot"><p>${page} / ${pages.length} 페이지</p><div class="btns">${page < pages.length ? '<button data-act="setup">설정으로</button>' : ''}<button data-act="export">엑셀로 저장</button><button data-act="prev">이전</button>${page < pages.length ? '<button class="main" data-act="next">다음 명단</button>' : '<button class="main end" data-act="setup">설정으로</button>'}</div></div></main>`;
     fitList();
@@ -557,11 +526,11 @@
   const go = (h) => { if (location.hash === h) route(); else location.hash = h; };
   const here = () => { const [v, n] = location.hash.slice(1).split('/'); return { v: v || 'setup', n: parseInt(n, 10) || 0 }; };
   function route() {
-    stopMix();
+    stopJar();
     const { v, n } = here(), out = v === 'setup' ? null : outcome();
     if (!out) { if (v !== 'setup') history.replaceState(null, '', '#setup'); renderSetup(); }
     else if (v === 'list') renderList(out, Math.min(Math.max(1, n), listPages(out).length));
-    else if (n < 1) renderCover(out);
+    else if (n < 1) renderCover();
     // 주소를 직접 바꿔도 아직 공개하지 않은 구역을 건너뛰지 않는다.
     else renderReveal(out, Math.min(n, out.length, S.seen + 1));
     window.scrollTo(0, 0);
@@ -569,10 +538,9 @@
   function step(dir) {
     const { v, n } = here(), out = outcome();
     if (!out) return;
+    if (jar && dir > 0) { jar.skip(); return; }
     if (v === 'reveal') {
       const cur = Math.min(Math.max(0, n), out.length) + dir;
-      if (mixing) { stopMix(); go('#reveal/' + Math.max(0, cur)); return; }
-      if (cur === 1 && dir > 0 && !S.seen) { playMix(out); return; }
       if (cur > out.length) go('#list/1'); else if (cur >= 0) go('#reveal/' + cur);
     } else if (v === 'list') {
       const cur = Math.max(1, n) + dir;
