@@ -256,7 +256,7 @@
         <h2>${esc(d.title)}</h2>
         <p class="ld">${[['구역종', d.leader], ['부구역종', d.vice]].filter((x) => x[1].trim()).map(([k, v]) => `${k} <b>${esc(v)}</b>`).join('&ensp;')}</p>
         <ul>${d.members.map((p) => `<li>${esc(p.name)}</li>`).join('')}</ul></div></article>`).join('')}</div>
-      <div class="foot"><p>${page} / ${pages.length} 페이지</p><div class="btns"><button data-act="setup">설정으로</button><button data-act="export">엑셀로 저장</button><button data-act="prev">이전</button>${page < pages.length ? '<button class="main" data-act="next">다음 명단</button>' : ''}</div></div></main>`;
+      <div class="foot"><p>${page} / ${pages.length} 페이지</p><div class="btns">${page < pages.length ? '<button data-act="setup">설정으로</button>' : ''}<button data-act="export">엑셀로 저장</button><button data-act="prev">이전</button>${page < pages.length ? '<button class="main" data-act="next">다음 명단</button>' : '<button class="main end" data-act="setup">설정으로</button>'}</div></div></main>`;
     fitList();
   }
 
@@ -267,6 +267,18 @@
     let k = innerWidth > 860 ? 1.5 : 1;
     do c.style.setProperty('--k', k.toFixed(2)); while (innerWidth > 860 && document.documentElement.scrollHeight > innerHeight && (k -= .04) > .7);
   }
+
+  // 발표 중에 실수로 설정 화면이 비치지 않도록 한 번 더 묻는다.
+  // 브라우저 기본 확인 창은 전체 화면을 끝내 버려서 직접 띄운다.
+  function askSetup() {
+    closeAsk();
+    document.body.insertAdjacentHTML('beforeend', `<dialog class="ask" aria-labelledby="askT"><p id="askT">정말 설정으로 돌아가시겠습니까?</p>
+      <div class="btns"><button data-act="stay" autofocus>취소</button><button class="main" data-act="leave">설정으로 돌아가기</button></div></dialog>`);
+    const d = document.querySelector('.ask');
+    d.addEventListener('close', () => d.remove());
+    d.showModal();
+  }
+  function closeAsk() { const d = document.querySelector('.ask'); if (d) d.remove(); }
 
   /* ---------- 설정 화면 ---------- */
   function renderSetup() {
@@ -511,7 +523,7 @@
   const changed = () => { save(); renderSetup(); };
   const actions = {
     go: (d) => go('#reveal/' + d.no), next: () => step(1), prev: () => step(-1),
-    setup: () => go('#setup'), list: () => go('#list/1'), present: () => go('#reveal/0'), export: exportXlsx,
+    setup: askSetup, stay: closeAsk, leave: () => { closeAsk(); if (document.fullscreenElement) document.exitFullscreen(); go('#setup'); }, list: () => go('#list/1'), present: () => go('#reveal/0'), export: exportXlsx,
     full: () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()),
     draw, demo: () => { location.href = location.pathname + '?demo'; }, exitDemo: () => { location.href = location.pathname; }, demoFile,
     pick: () => document.getElementById('file').click(),
@@ -586,6 +598,7 @@
     }
   });
   document.addEventListener('keydown', (e) => {
+    if (document.querySelector('.ask')) { if (e.key === 'Escape') { e.preventDefault(); closeAsk(); } return; }
     if (here().v === 'setup' || e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
     if (e.key === 'ArrowRight' || e.key === 'PageDown' || (e.key === ' ' && !e.target.closest('button'))) { e.preventDefault(); step(1); }
     if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); step(-1); }
@@ -595,7 +608,7 @@
     document.title = '구역 뽑기 데모';
     if (!S.file) { S = demoState(); save(); }
   }
-  window.addEventListener('hashchange', route);
+  window.addEventListener('hashchange', () => { closeAsk(); route(); });
   window.addEventListener('resize', () => { fitList(); fitNames(); });
   if (document.fonts) document.fonts.ready.then(() => { fitList(); fitNames(); });
   if (S.file || S.bands.some((b) => b.districts.some((d) => d.name || d.leader || d.vice))) save(false);
