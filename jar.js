@@ -291,7 +291,7 @@
     const all = o.names.join('') + o.lead.flat().join('');
     const ready = document.fonts ? Promise.all([font(72, 700), font(30, 500)].map((f) => document.fonts.load(f, all)).concat(document.fonts.load(big(72), o.title))) : Promise.resolve();
     Promise.race([ready, new Promise((r) => setTimeout(r, 1500))]).catch(() => {}).then(() => { if (over) return; fitTo(); start(-.3); raf = requestAnimationFrame(loop); });
-    return { stop, skip() { if (over) return; if (base && o.intro && t < TL.draw - .3) start(TL.draw - .3); else finish(); } };
+    return { stop, skip() { if (over || !base) return; if (o.intro && t < TL.draw - .3) start(TL.draw - .3); else finish(); } };
   }
 
   window.Jar = { play };

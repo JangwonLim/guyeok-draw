@@ -203,6 +203,7 @@
   const fsBtn = () => (document.fullscreenEnabled ? `<button data-act="full">${document.fullscreenElement ? '전체 화면 끄기' : '전체 화면'}</button>` : '');
   const leads = (d) => [['구역종', d.leader], ['부구역종', d.vice]].filter((x) => x[1].trim());
   function renderCover() {
+    if (document.fonts) [500, 700].forEach((w) => document.fonts.load(`${w} 20px PlexKR`, '가').catch(() => {})); // 항아리 장면에 쓸 글꼴을 미리 받아 둔다
     $app.innerHTML = `<main class="stage">${windowHTML(0, S.seen)}<div class="cover"><h1>구역 발표</h1>
       <div class="btns"><button class="main" data-act="next">구역 공개</button>${fsBtn()}<button data-act="setup">설정으로</button></div></div></main>`;
   }
