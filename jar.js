@@ -59,7 +59,7 @@
     const { names, from, count: n } = o, M = names.length, tall = cssW / cssH < .7;
     let W, H;
     if (tall) { W = 800; H = 800 * cssH / cssW; } else if (cssW / cssH < 16 / 9) { W = 1600; H = 1600 * cssH / cssW; } else { H = 900; W = 900 * cssW / cssH; }
-    const scale = cssW / W, shelf = Math.max(86, 72 / scale), floor = H - shelf, J = { x: tall ? W / 2 : 352, base: floor + 18 };
+    const scale = cssW / W, floor = H - 86, J = { x: tall ? W / 2 : 352, base: floor + 18 };
     // 이름과 제목이 놓이는 곳
     const R = tall ? { x: 24, y: 28, w: W - 48, h: Math.max(300, J.base - 790 - 28) } : { x: 728, y: 40, w: W - 768, h: floor - 46 };
     const probe = document.createElement('canvas').getContext('2d');
@@ -129,7 +129,7 @@
       g.restore();
     };
 
-    return { scale, shelf: shelf * scale, draw(g, t) {
+    return { scale, draw(g, t) {
       const by = J.base - 832;
       g.fillStyle = BG; g.fillRect(0, 0, W, H);
       [[330, 60, HUE.g], [282, 108, HUE.s], [234, 156, HUE.b]].forEach(([w, y, c]) => { g.fillStyle = c; g.beginPath(); g.moveTo(J.x - w - 3, H); g.lineTo(J.x - w, by + y + w); g.arc(J.x, by + y + w, w, Math.PI, 0); g.lineTo(J.x + w + 3, H); g.fill(); });
@@ -249,22 +249,20 @@
     } catch (e) { return null; } // 소리가 안 되는 브라우저에서도 장면은 그대로 진행한다
   }
 
-  /* 장면을 띄운다. 끝까지 가거나 건너뛰면 o.done을 부른다. skip은 한 번에 한 단계씩: 섞기 → 뽑기 → 결과 */
+  /* 장면을 띄운다. 화면을 다 덮으면 o.covered, 끝까지 가거나 건너뛰면 o.done을 부른다. skip(→ 키)은 한 번에 한 단계씩: 섞기 → 뽑기 → 결과 */
   function play(o) {
     const TL = timeline(o), layer = document.createElement('div');
     layer.className = 'jar';
-    layer.innerHTML = '<canvas aria-hidden="true"></canvas><button data-act="next"></button>';
+    layer.innerHTML = '<canvas aria-hidden="true"></canvas>';
     document.body.append(layer);
-    const cv = layer.firstChild, btn = layer.lastChild, g = cv.getContext('2d');
-    let sc, k, raf = 0, base = 0, t = -.3, hush = null, over = false, label = '';
+    const cv = layer.firstChild, g = cv.getContext('2d');
+    let sc, k, raf = 0, base = 0, t = -.3, hush = null, over = false;
     const fitTo = () => {
       const w = layer.clientWidth, h = layer.clientHeight;
       k = Math.min(devicePixelRatio || 1, 2560 / w, 2); cv.width = Math.round(w * k); cv.height = Math.round(h * k);
-      sc = scene(o, TL, w, h); btn.style.bottom = sc.shelf / 2 + 'px';
+      sc = scene(o, TL, w, h);
     };
     const paint = () => {
-      const s = o.intro && t < TL.draw - .3 ? '건너뛰기' : '모두 보기';
-      if (s !== label) btn.textContent = label = s;
       g.setTransform(sc.scale * k, 0, 0, sc.scale * k, 0, 0); sc.draw(g, t);
     };
     const start = (at) => { t = at; base = performance.now() - at * 1000; if (hush) hush(); hush = sound(o, TL, at); };
@@ -281,13 +279,14 @@
     const finish = () => {
       if (over) return;
       over = true; cancelAnimationFrame(raf); window.removeEventListener('resize', resize); if (hush) hush();
-      btn.remove(); layer.style.pointerEvents = 'none';
+      layer.style.pointerEvents = 'none';
       layer.animate([{ clipPath: 'inset(0)' }, { clipPath: 'inset(0 0 100% 0)' }], { duration: 480, easing: 'cubic-bezier(.6,0,.2,1)', fill: 'forwards' }).finished.then(() => layer.remove(), () => layer.remove());
       o.done();
     };
     window.addEventListener('resize', resize);
     fitTo(); paint();
-    layer.animate([{ clipPath: 'inset(100% 0 0 0)' }, { clipPath: 'inset(0)' }], { duration: 420, easing: 'cubic-bezier(.2,.8,.2,1)' });
+    // 화면을 다 덮은 뒤에 알린다. 그 전에 결과 화면을 그리면 뽑기도 전에 이름이 비친다.
+    layer.animate([{ clipPath: 'inset(100% 0 0 0)' }, { clipPath: 'inset(0)' }], { duration: 420, easing: 'cubic-bezier(.2,.8,.2,1)' }).finished.then(() => { if (!over) o.covered(); }, () => {});
     // 캔버스는 글꼴을 기다려 주지 않으므로, 이름에 쓰는 글자가 준비된 뒤에 시작한다.
     const all = o.names.join('') + o.lead.flat().join('');
     const ready = document.fonts ? Promise.all([font(72, 700), font(30, 500)].map((f) => document.fonts.load(f, all)).concat(document.fonts.load(big(72), o.title))) : Promise.resolve();

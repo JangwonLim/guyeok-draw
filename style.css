@@ -67,7 +67,6 @@ html:fullscreen :is(.stage,.lists) :is([data-act=setup]:not(.end),[data-act=expo
 /* 항아리 제비뽑기 */
 .jar{position:fixed;inset:0;overflow:hidden;z-index:5}
 .jar canvas{display:block;width:100%;height:100%}
-.jar button{position:absolute;right:min(4.2vw,96px);transform:translateY(50%);background:#fff;font-size:clamp(16px,1.3vw,26px);min-height:clamp(46px,6.2vh,72px);padding:0 1.3em}
 
 @media (prefers-reduced-motion:no-preference){
   .go .panel{animation:open .7s cubic-bezier(.2,.8,.2,1) both}
