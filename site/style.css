@@ -52,8 +52,13 @@ button.glass:focus-visible{outline:5px solid var(--b);outline-offset:2px;z-index
 .btns{display:flex;gap:12px;flex-wrap:wrap}
 .foot .btns{margin-left:auto}
 /* 전체 화면(버튼 또는 F11)에서는 관리용 버튼을 숨긴다 */
-html:fullscreen :is(.stage,.lists) :is([data-act=setup],[data-act=export]){display:none}
-@media (display-mode:fullscreen){:is(.stage,.lists) :is([data-act=setup],[data-act=export]){display:none}}
+html:fullscreen :is(.stage,.lists) :is([data-act=setup]:not(.end),[data-act=export]){display:none}
+@media (display-mode:fullscreen){:is(.stage,.lists) :is([data-act=setup]:not(.end),[data-act=export]){display:none}}
+.ask{margin:auto;border:0;padding:clamp(28px,3vw,56px);background:var(--wall);color:var(--ink);max-width:min(92vw,900px)}
+.ask::backdrop{background:rgba(20,32,74,.6)}
+.ask p{font-size:clamp(20px,2vw,38px);font-weight:700;margin-bottom:clamp(24px,2.6vw,48px);word-break:keep-all}
+.ask .btns{justify-content:flex-end}
+.ask .btns button{font-size:clamp(17px,1.4vw,28px);min-height:clamp(48px,6vh,72px);padding:0 1.3em}
 .stage .btns button,.lists .btns button{font-size:clamp(17px,1.55vw,32px);min-height:clamp(48px,7vh,80px);padding:0 1.3em}
 .cover{align-self:center}
 .cover h1{font-family:Gasoek,PlexKR,sans-serif;font-weight:400;font-size:min(13vw,26vh);line-height:1.1;margin-left:-.03em}
