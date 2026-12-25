@@ -53,8 +53,8 @@ button.glass:focus-visible{outline:5px solid var(--b);outline-offset:2px;z-index
 .btns{display:flex;gap:12px;flex-wrap:wrap}
 .foot .btns{margin-left:auto}
 /* 전체 화면(버튼 또는 F11)에서는 관리용 버튼을 숨긴다 */
-html:fullscreen :is(.stage,.lists) :is([data-act=setup]:not(.end),[data-act=export]){display:none}
-@media (display-mode:fullscreen){:is(.stage,.lists) :is([data-act=setup]:not(.end),[data-act=export]){display:none}}
+html:fullscreen :is(.stage,.lists) :is([data-act=setup],[data-act=export]):not(.end){display:none}
+@media (display-mode:fullscreen){:is(.stage,.lists) :is([data-act=setup],[data-act=export]):not(.end){display:none}}
 .ask{margin:auto;border:0;padding:clamp(28px,3vw,56px);background:var(--wall);color:var(--ink);max-width:min(92vw,900px)}
 .ask::backdrop{background:rgba(45,40,48,.6)}
 .ask p{font-size:clamp(20px,2vw,38px);font-weight:700;margin-bottom:clamp(24px,2.6vw,48px);word-break:keep-all}
@@ -137,7 +137,7 @@ tbody tr{border-top:1px solid var(--unlit)}
 .issue input,.issue select{width:140px}
 .msg{font-weight:600;color:var(--warn);margin-top:10px}
 .rule{display:grid;grid-template-columns:minmax(0,1fr) 250px auto;gap:8px 12px;align-items:start;padding:14px 0;border-top:1px solid var(--unlit)}
-.rule>p{grid-column:1/-1;margin:0}.rule select.bad{outline:2px solid var(--warn)}
+.rule>p{grid-column:1/-1;margin:0}.rule.apart{grid-template-columns:minmax(0,1fr) auto}.rule select.bad{outline:2px solid var(--warn)}
 .tip{color:var(--mute);font-size:15px}
 .who{display:flex;flex-wrap:wrap;gap:8px}
 .chip{display:inline-flex;align-items:center;gap:6px;background:var(--ink);color:#fff;font-weight:600;padding-left:14px;height:44px;white-space:nowrap}
@@ -171,7 +171,7 @@ tbody tr{border-top:1px solid var(--unlit)}
   .rows .x{grid-column:4;grid-row:span 2}
   .rows .f1,.rows .x,.rows .n{margin-top:12px}
   .rows .f2{grid-column:2}.rows .f3{grid-column:3}
-  .rule{grid-template-columns:minmax(0,1fr) auto}.rule .who{grid-column:1/-1}
+  .rule{grid-template-columns:minmax(0,1fr) auto}.rule .who{grid-column:1/-1}.rule.apart>button{grid-column:1/-1;justify-self:end}
   .issue{grid-template-columns:1fr auto}.issue>:first-child{grid-column:1/-1}
   .stage{height:auto;min-height:100dvh;grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr;padding:16px;row-gap:20px}
   .window{flex-direction:column;gap:6px;height:auto}
