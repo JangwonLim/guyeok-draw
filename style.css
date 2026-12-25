@@ -7,20 +7,21 @@
 @font-face{font-family:PlexKR;font-weight:600;src:url(fonts/ibm-plex-sans-kr-latin-600-normal.woff2) format('woff2');font-display:swap;unicode-range:U+0-FF,U+2013-2026}
 @font-face{font-family:PlexKR;font-weight:700;src:url(fonts/ibm-plex-sans-kr-latin-700-normal.woff2) format('woff2');font-display:swap;unicode-range:U+0-FF,U+2013-2026}
 
-:root{--b:#1E3FB8;--g:#0A8558;--l:#FFD81F;--s:#8CC4EE;--ink:#14204A;--mute:#56608A;--unlit:#E6EBF2;--wall:#FCFDFD;--warn:#B3261E;color-scheme:light}
+/* 흙빛 톤: 흙색(b), 모래색(s), 먹색(g). bt, st, gt는 같은 색 위에 얹는 잎사귀 */
+:root{--b:#BC5A3C;--bt:#A3472C;--s:#DDCBB1;--st:#C9B08C;--g:#2D2830;--gt:#4A424C;--ink:#2D2830;--mute:#6B605C;--unlit:#EDE6DB;--wall:#FBF8F2;--warn:#B3261E;color-scheme:light}
 *{box-sizing:border-box;margin:0}
 body{background:var(--wall);color:var(--ink);font:500 17px/1.5 PlexKR,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;word-break:keep-all;overflow-wrap:anywhere}
 button,input,select{font:inherit;color:inherit;border-radius:0}
 button{border:0;cursor:pointer;background:var(--unlit);font-weight:600;min-height:44px;padding:0 20px;white-space:nowrap}
-button:hover:not(:disabled){background:#D5DDE9}
+button:hover:not(:disabled){background:#E0D5C4}
 button.main{background:var(--ink);color:#fff}
-button.main:hover:not(:disabled){background:#26356E}
+button.main:hover:not(:disabled){background:#4A424C}
 button.text{background:none;padding:0 6px;text-decoration:underline;text-underline-offset:4px;text-decoration-thickness:1px}
 button.text:hover{background:none;text-decoration-thickness:2px}
 button:disabled{opacity:.45;cursor:not-allowed}
 :focus-visible{outline:3px solid var(--b);outline-offset:3px}
 input,select{background:var(--unlit);border:0;height:44px;padding:0 12px;width:100%;min-width:0}
-input::placeholder{color:#6B759C;opacity:1}
+input::placeholder{color:#75696A;opacity:1}
 h1,h2,h3{line-height:1.2;text-wrap:balance}
 
 /* 창문: 세로줄 하나가 나이대 하나, 칸 하나가 구역 하나 */
@@ -33,7 +34,7 @@ h1,h2,h3{line-height:1.2;text-wrap:balance}
 .glass.now{outline:5px solid var(--ink);outline-offset:2px;z-index:1}
 button.glass:focus-visible{outline:5px solid var(--b);outline-offset:2px;z-index:2}
 .c-b,button.c-b:hover{background:var(--b);color:#fff}.c-g,button.c-g:hover{background:var(--g);color:#fff}
-.c-l,button.c-l:hover{background:var(--l);color:var(--ink)}.c-s,button.c-s:hover{background:var(--s);color:var(--ink)}
+.c-s,button.c-s:hover{background:var(--s);color:var(--ink)}
 
 /* 발표 */
 .stage{height:100vh;height:100dvh;min-height:560px;padding:min(6.6vh,72px) min(4.2vw,96px);display:grid;grid-template-columns:24.5vw minmax(0,1fr);column-gap:4vw}
@@ -55,7 +56,7 @@ button.glass:focus-visible{outline:5px solid var(--b);outline-offset:2px;z-index
 html:fullscreen :is(.stage,.lists) :is([data-act=setup]:not(.end),[data-act=export]){display:none}
 @media (display-mode:fullscreen){:is(.stage,.lists) :is([data-act=setup]:not(.end),[data-act=export]){display:none}}
 .ask{margin:auto;border:0;padding:clamp(28px,3vw,56px);background:var(--wall);color:var(--ink);max-width:min(92vw,900px)}
-.ask::backdrop{background:rgba(20,32,74,.6)}
+.ask::backdrop{background:rgba(45,40,48,.6)}
 .ask p{font-size:clamp(20px,2vw,38px);font-weight:700;margin-bottom:clamp(24px,2.6vw,48px);word-break:keep-all}
 .ask .btns{justify-content:flex-end}
 .ask .btns button{font-size:clamp(17px,1.4vw,28px);min-height:clamp(48px,6vh,72px);padding:0 1.3em}
@@ -95,12 +96,12 @@ html:fullscreen :is(.stage,.lists) :is([data-act=setup]:not(.end),[data-act=expo
 .setup h1{font-family:Gasoek,PlexKR,sans-serif;font-weight:400;font-size:64px;line-height:1.1}
 .setup .intro{color:var(--mute);margin:8px 0 48px;max-width:58ch}
 .top{display:flex;align-items:center;justify-content:space-between;gap:12px 24px;flex-wrap:wrap}
-.demobtn{background:var(--l);min-height:56px;padding:0 28px;font-size:19px;font-weight:700}
-.demobtn:hover:not(:disabled){background:#F2C800}
-.demo{background:var(--l);padding:16px 20px;margin:16px 0 48px;display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;justify-content:space-between}
+.demobtn{background:var(--s);min-height:56px;padding:0 28px;font-size:19px;font-weight:700}
+.demobtn:hover:not(:disabled){background:#CFB996}
+.demo{background:var(--s);padding:16px 20px;margin:16px 0 48px;display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;justify-content:space-between}
 .demo .under{margin:0;gap:8px}
 .demo button{background:var(--ink);color:#fff}
-.demo button:hover:not(:disabled){background:#26356E}
+.demo button:hover:not(:disabled){background:#4A424C}
 .setup section{margin-bottom:64px}
 .setup h2{font-size:28px;font-weight:700;margin-bottom:6px}
 .setup .hint{color:var(--mute);max-width:62ch;margin-bottom:20px}
@@ -140,9 +141,9 @@ tbody tr{border-top:1px solid var(--unlit)}
 .tip{color:var(--mute);font-size:15px}
 .who{display:flex;flex-wrap:wrap;gap:8px}
 .chip{display:inline-flex;align-items:center;gap:6px;background:var(--ink);color:#fff;font-weight:600;padding-left:14px;height:44px;white-space:nowrap}
-.chip small{font-weight:500;font-size:14px;color:#C9D2EE}
+.chip small{font-weight:500;font-size:14px;color:#DDCBB1}
 .chip button{background:none;padding:0;width:40px;font-size:20px;color:#fff}
-.chip button:hover:not(:disabled){background:#26356E}
+.chip button:hover:not(:disabled){background:#4A424C}
 .find{position:relative;flex:1 1 150px;max-width:280px}
 .sug{position:absolute;z-index:5;left:0;top:48px;min-width:220px;background:var(--wall);border:2px solid var(--ink);display:grid}
 .sug[hidden]{display:none}
