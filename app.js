@@ -16,6 +16,7 @@
     fixes: {},    // 행 번호 -> {year, gender, use}
     keep: 14, at: 0, // 보관 일수, 마지막으로 바꾼 때
     rules: [],    // 수동 지정 [{ids:[행 번호], to: 구역 id 또는 ''(같은 구역이기만 하면 됨)}]
+    aparts: [],   // 분리 지정 [{ids:[행 번호]}] 묶음 안의 사람은 모두 서로 다른 구역
     result: null, // {sig, groups:[[personId]]}
     seen: 0,
   });
@@ -38,10 +39,11 @@
   try { S = JSON.parse(localStorage.getItem(KEY)) || fresh(); } catch (e) { S = fresh(); }
   // 예전에 저장한 내용에는 없는 값
   S.rules = S.rules || [];
+  S.aparts = S.aparts || [];
   S.bands.forEach((b) => b.districts.forEach((d) => (d.id = d.id || uid())));
   S.keep = KEEP.includes(S.keep) ? S.keep : 14;
   const EXPIRED = '보관 기간이 지나 저장된 명단과 결과를 자동으로 지웠습니다.';
-  let notice = expired ? EXPIRED : '', ruleNote = {};
+  let notice = expired ? EXPIRED : '', ruleNote = {}, drawNote = '';
   const isCount = (h) => /count|days|횟수|일수/i.test(String(h || ''));
   // 예전 버전이 참석률 대신 참석 횟수 열을 골라 저장한 경우 한 번만 바로잡는다.
   if (S.file && !S.mapFixed) {
@@ -95,6 +97,10 @@
         if (d) { p.pin = d.no; p.bi = d.bi; } else if (!r.to && who.length > 1) p.grp = i;
       });
     });
+    S.aparts.forEach((r, i) => {
+      const who = r.ids.map((id) => by.get(id)).filter((p) => p && p.use);
+      if (who.length > 1) who.forEach((p) => (p.apart = [...(p.apart || []), i]));
+    });
     list.forEach((p) => (p.ok = !p.use || (p.bi >= 0 && !!p.gender)));
     // 참석률이 빈칸이면 본인 나이대의 평균으로 채운다. (수동 지정으로 다른 나이대 구역에 가도 원래 나이대 기준)
     const own = (p) => (p.home >= 0 ? p.home : p.bi);
@@ -122,9 +128,21 @@
     if (own && d && !own.has(d.bi)) return `${d.no}구역은 이 사람들의 나이대가 아닙니다. 구역을 다시 골라 주세요.`;
     return '';
   }
+  function apartProblem(r, ppl) {
+    const who = ppl.filter((p) => r.ids.includes(p.id) && p.use);
+    for (const [i, p] of who.entries()) for (const q of who.slice(i + 1)) {
+      if ((p.pin && p.pin === q.pin) || (p.grp != null && p.grp === q.grp)) return `수동 지정에서 ${p.name}, ${q.name}을(를) 같은 구역으로 정했습니다. 둘 중 하나를 바꿔 주세요.`;
+    }
+    for (const [i, b] of S.bands.entries()) {
+      const n = who.filter((p) => p.bi === i).length;
+      if (n > 1 && n > b.districts.length) return `${bandLabel(b)} 구역이 ${b.districts.length}개라서 ${n}명을 모두 떨어뜨릴 수 없습니다.`;
+    }
+    return '';
+  }
   const signature = (ppl) => {
+    const apart = ppl.filter((p) => p.apart).map((p) => [p.id, p.apart]);
     const manual = ppl.filter((p) => p.use && (p.pin || p.grp != null)).map((p) => [p.id, p.pin || 0, p.grp == null ? -1 : p.grp]);
-    return JSON.stringify([S.bands.map((b) => [b.from, b.to, b.districts.length]), ppl.filter((p) => p.use).map((p) => [p.id, p.name, p.gender, p.year, p.worship, p.meeting]), ...(manual.length ? [manual] : [])]);
+    return JSON.stringify([S.bands.map((b) => [b.from, b.to, b.districts.length]), ppl.filter((p) => p.use).map((p) => [p.id, p.name, p.gender, p.year, p.worship, p.meeting]), ...(manual.length ? [manual] : []), ...(apart.length ? [{ apart }] : [])]);
   };
 
   function blockers(ppl) {
@@ -145,6 +163,8 @@
       if (bad) out.push(`확인이 필요한 사람 ${bad}명을 고치거나 제외해 주세요.`);
       const wrong = S.rules.filter((r) => ruleProblem(r, ppl)).length;
       if (wrong) out.push(`수동 지정 ${wrong}건을 고쳐 주세요.`);
+      const near = S.aparts.filter((r) => apartProblem(r, ppl)).length;
+      if (near) out.push(`분리 지정 ${near}건을 고쳐 주세요.`);
       if (!ppl.some((p) => p.use)) out.push('배정할 사람이 없습니다.');
     }
     return out;
@@ -155,8 +175,12 @@
     if (blockers(ppl).length) return;
     if (S.result && S.seen && !confirm('이미 공개한 결과가 있습니다. 지우고 다시 뽑을까요?')) return;
     const base = S.bands.map((_, i) => S.bands.slice(0, i).reduce((n, b) => n + b.districts.length, 0));
-    const groups = S.bands.flatMap((b, i) => Assign.assignBand(
+    const made = S.bands.map((b, i) => Assign.assignBand(
       ppl.filter((p) => p.use && p.bi === i).map((p) => ({ ...p, pin: p.pin ? p.pin - 1 - base[i] : null, group: p.grp })), b.districts.length));
+    // 지정끼리 얽혀 지킬 방법이 없으면, 어긴 채로 뽑지 않고 알린다.
+    const stuck = S.bands.filter((_, i) => !made[i]);
+    if (stuck.length) { drawNote = `${stuck.map(bandLabel).join(', ')}: 수동 지정과 분리 지정을 모두 지키는 배정을 찾지 못했습니다. 지정을 줄이거나 바꿔 주세요.`; refresh(); return; }
+    const groups = made.flat();
     S.result = { sig: signature(ppl), groups: groups.map((g) => g.map((p) => p.id)) };
     S.seen = 0;
     save(); renderSetup();
@@ -282,7 +306,7 @@
         <h2>${esc(d.title)}</h2>
         <p class="ld">${leads(d).map(([k, v]) => `${k} <b>${esc(v)}</b>`).join('&ensp;')}</p>
         <ul>${d.members.map((p) => `<li>${esc(p.name)}</li>`).join('')}</ul></div></article>`).join('')}</div>
-      <div class="foot"><p>${page} / ${pages.length} 페이지</p><div class="btns">${page < pages.length ? '<button data-act="setup">설정으로</button>' : ''}<button data-act="export">엑셀로 저장</button><button data-act="prev">이전</button>${page < pages.length ? '<button class="main" data-act="next">다음 명단</button>' : '<button class="main end" data-act="setup">설정으로</button>'}</div></div></main>`;
+      <div class="foot"><p>${page} / ${pages.length} 페이지</p><div class="btns">${page < pages.length ? '<button data-act="setup">설정으로</button>' : ''}<button${page < pages.length ? '' : ' class="end"'} data-act="export">엑셀로 저장</button><button data-act="prev">이전</button>${page < pages.length ? '<button class="main" data-act="next">다음 명단</button>' : '<button class="main end" data-act="setup">설정으로</button>'}</div></div></main>`;
     fitList();
   }
 
@@ -333,6 +357,7 @@
           <input type="file" id="file" accept=".xlsx,.xls,.xlsm,.csv" hidden></div>
         ${S.file ? mapHTML() : ''}<div id="roster"></div></section>
       <section><h2>수동 지정</h2><p class="hint">돌봄이 필요한 사람을 특정 구역에 보내거나, 꼭 같은 구역이어야 하는 사람들을 묶습니다. 묶은 사람들은 본인들 나이대의 구역에만 갈 수 있습니다. 나머지 사람은 이 지정을 지킨 채로 고르게 나눕니다. 발표 화면과 명단에는 표시되지 않습니다.</p><div id="manual"></div></section>
+      <section><h2>분리 지정</h2><p class="hint">특별한 사정으로 같은 구역이 되면 안 되는 사람들을 적습니다. 한 줄에 적은 사람들은 모두 서로 다른 구역으로 갑니다. 발표 화면과 명단, 저장한 엑셀에는 표시되지 않습니다.</p><div id="apart"></div></section>
       <section id="result"></section>
       ${DEMO ? '' : `<section><h2>보관과 삭제</h2><p class="hint">명단과 결과는 이 브라우저에 남습니다. 여러 사람이 쓰는 컴퓨터라면 발표가 끝난 뒤 바로 지워 주세요.</p>
         <div class="keep"><label>자동 삭제 <select data-keep>${KEEP.map((n) => `<option value="${n}"${n === S.keep ? ' selected' : ''}>${n}일 뒤</option>`).join('')}</select></label><button data-act="reset">모든 내용 지우기</button></div><p class="tip" id="until"></p></section>`}
@@ -363,6 +388,7 @@
     document.getElementById('roster').innerHTML = S.file ? rosterHTML(ppl, used) : '';
 
     document.getElementById('manual').innerHTML = manualHTML(ppl, all);
+    document.getElementById('apart').innerHTML = apartHTML(ppl);
 
     const out = outcome(), names = all.filter((d) => !d.leader.trim() || !d.name.trim()).length;
     const pct = (d, k) => Math.round(Assign.mean(d.members, (p) => p[k]));
@@ -371,9 +397,11 @@
       ${stop.length ? `<ul class="todo">${stop.map((s) => `<li>${esc(s)}</li>`).join('')}</ul>` : ''}
       ${S.result && !out && !stop.length ? '<p class="msg">뽑은 뒤에 설정이나 명단이 바뀌었습니다. 다시 뽑아 주세요.</p>' : ''}
       ${!stop.length && names ? `<p class="hint" style="margin:0">이름이나 구역종이 비어 있는 구역이 ${names}개 있습니다. 비워 둔 채로도 뽑을 수 있습니다.</p>` : ''}
+      ${drawNote ? `<p class="msg" role="alert">${esc(drawNote)}</p>` : ''}
       <div class="act">${out ? `<button class="main" data-act="present">발표 시작</button><button data-act="list">전체 명단</button>${S.seen ? '<button data-act="again">처음부터 다시 발표</button>' : ''}<button data-act="draw">다시 뽑기</button>` : `<button class="main" data-act="draw"${stop.length ? ' disabled' : ''}>구역 뽑기</button>`}</div>
       ${out ? `<p class="hint" style="margin:28px 0 8px">배정 균형입니다. 이 표는 설정 화면에만 나오고, 발표 화면과 명단에는 참석률이 나오지 않습니다.</p>
       <div class="scroll"><table><thead><tr><th>구역</th><th>나이대</th><th>인원</th><th>남</th><th>여</th><th>예배 평균</th><th>모임 평균</th></tr></thead><tbody>${out.map((d) => `<tr><td>${d.no}구역 ${esc(d.name)}</td><td>${bandShort(d.band)}</td><td>${d.members.length}</td><td>${d.members.filter((p) => p.gender === 'M').length}</td><td>${d.members.filter((p) => p.gender === 'F').length}</td><td>${d.members.length ? pct(d, 'worship') + '%' : '-'}</td><td>${d.members.length ? pct(d, 'meeting') + '%' : '-'}</td></tr>`).join('')}</tbody></table></div>` : ''}`;
+    drawNote = '';
   }
   function rosterHTML(ppl, used) {
     if (Sheet.FIELDS.some((f) => S.file.map[f.key] < 0)) return '<p class="msg">자동으로 찾지 못한 열이 있습니다. 위에서 골라 주세요.</p>';
@@ -397,6 +425,23 @@
 
   /* ---------- 수동 지정 ---------- */
   const about = (p) => [p.year ? `${yy(p.year)}년생` : '연도 모름', { M: '남', F: '여' }[p.gender]].filter(Boolean).join(' ');
+  // 수동 지정과 분리 지정은 사람 고르는 칸을 함께 쓴다. 줄의 이름은 r0, r1…(수동)과 a0, a1…(분리)
+  const listOf = (key) => (key[0] === 'a' ? S.aparts : S.rules), ruleAt = (key) => listOf(key)[key.slice(1)];
+  const whoHTML = (who, key) => `<div class="who">${who.map((p) => `<span class="chip">${esc(p.name)} <small>${about(p)}</small><button data-act="unpick" data-rule="${key}" data-id="${p.id}" aria-label="${esc(p.name)} 빼기">×</button></span>`).join('')}
+        <span class="find"><input data-find="${key}" placeholder="이름 검색" aria-label="지정할 사람 이름 검색" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="sug${key}"><span class="sug" id="sug${key}" role="listbox" hidden></span></span></div>`;
+  function apartHTML(ppl) {
+    if (!ppl.length) return '<p class="hint" style="margin:0">명단을 불러오면 지정할 수 있습니다.</p>';
+    const by = new Map(ppl.map((p) => [p.id, p]));
+    return S.aparts.map((r, i) => {
+      const who = r.ids.map((id) => by.get(id)).filter(Boolean), on = who.filter((p) => p.use), off = who.filter((p) => !p.use).map((p) => p.name), bad = apartProblem(r, ppl);
+      const tips = [
+        who.length < 2 ? '두 명 이상 추가하면 적용됩니다.' : '',
+        on.length > 1 && new Set(on.map((p) => p.bi)).size === on.length ? '나이대가 서로 달라서 지정하지 않아도 다른 구역으로 갑니다.' : '',
+        off.length ? `${off.join(', ')}: 명단에서 제외된 상태라 배정되지 않습니다.` : '', ruleNote['a' + i] || ''].filter(Boolean);
+      return `<div class="rule apart">${whoHTML(who, 'a' + i)}<button data-act="delR" data-rule="a${i}">삭제</button>
+        ${bad ? `<p class="msg">${esc(bad)}</p>` : ''}${tips.map((t) => `<p class="tip">${esc(t)}</p>`).join('')}</div>`;
+    }).join('') + '<div class="under"><button data-act="addA">분리 지정 추가</button></div>';
+  }
   function manualHTML(ppl, all) {
     if (!ppl.length) return '<p class="hint" style="margin:0">명단을 불러오면 지정할 수 있습니다.</p>';
     const by = new Map(ppl.map((p) => [p.id, p]));
@@ -408,59 +453,59 @@
         !bad && !who.length ? '사람을 추가해 주세요.' : '',
         !bad && who.length === 1 && !r.to ? '함께할 사람을 더 추가하거나 구역을 고르면 적용됩니다.' : '',
         far.length ? `${far.join(', ')}: 이 구역의 나이대가 아니지만 지정한 대로 보냅니다.` : '',
-        off.length ? `${off.join(', ')}: 명단에서 제외된 상태라 배정되지 않습니다.` : '', ruleNote[i] || ''].filter(Boolean);
-      return `<div class="rule"><div class="who">${who.map((p) => `<span class="chip">${esc(p.name)} <small>${about(p)}</small><button data-act="unpick" data-rule="${i}" data-id="${p.id}" aria-label="${esc(p.name)} 빼기">×</button></span>`).join('')}
-        <span class="find"><input data-find="${i}" placeholder="이름 검색" aria-label="지정할 사람 이름 검색" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="sug${i}"><span class="sug" id="sug${i}" role="listbox" hidden></span></span></div>
+        off.length ? `${off.join(', ')}: 명단에서 제외된 상태라 배정되지 않습니다.` : '', ruleNote['r' + i] || ''].filter(Boolean);
+      return `<div class="rule">${whoHTML(who, 'r' + i)}
         <select data-to="${i}" aria-label="보낼 구역" class="${bad ? 'bad' : ''}">${lost ? `<option value="${esc(r.to)}" selected>구역 선택</option>` : ''}<option value="">구역은 무작위 (함께만)</option>${S.bands.map((b, bi) => (own && !own.has(bi)) ? '' : `<optgroup label="${esc(bandLabel(b))}">${all.filter((x) => x.bi === bi).map((x) => `<option value="${x.id}"${x.id === r.to ? ' selected' : ''}>${x.no}구역 ${esc(x.name)}</option>`).join('')}</optgroup>`).join('')}</select>
-        <button data-act="delR" data-rule="${i}">삭제</button>
+        <button data-act="delR" data-rule="r${i}">삭제</button>
         ${bad ? `<p class="msg">${bad}</p>` : ''}${tips.map((t) => `<p class="tip">${esc(t)}</p>`).join('')}</div>`;
     }).join('') + `<div class="under"><button data-act="addR">수동 지정 추가</button></div>`;
   }
-  const taken = () => new Set(S.rules.flatMap((r) => r.ids));
+  // 수동 지정은 한 사람에 한 번만, 분리 지정은 같은 줄에서만 겹치지 않으면 된다.
+  const taken = (key) => new Set(key[0] === 'a' ? ruleAt(key).ids : S.rules.flatMap((r) => r.ids));
   // 한글을 치는 도중의 낱자(김ㅎ)는 떼고 찾는다.
   const query = (v) => nameKey(v).replace(/[ㄱ-ㅎㅏ-ㅣ]+$/, '').toLowerCase();
   function suggest(input) {
-    const box = document.getElementById('sug' + input.dataset.find), q = query(input.value), used = taken();
+    const box = document.getElementById('sug' + input.dataset.find), key = input.dataset.find, q = query(input.value), used = taken(key);
     const hit = q ? people().filter((p) => p.use && nameKey(p.name).toLowerCase().includes(q)) : [];
     const free = hit.filter((p) => !used.has(p.id)).slice(0, 8);
-    box.innerHTML = free.map((p, i) => `<button role="option" aria-selected="${!i}" tabindex="-1" class="${i ? '' : 'on'}" data-act="pickP" data-rule="${input.dataset.find}" data-id="${p.id}">${esc(p.name)} <small>${about(p)}</small></button>`).join('')
-      || `<span class="none">${hit.length ? '이미 수동 지정된 사람입니다' : '배정할 명단에 없는 이름입니다'}</span>`;
+    box.innerHTML = free.map((p, i) => `<button role="option" aria-selected="${!i}" tabindex="-1" class="${i ? '' : 'on'}" data-act="pickP" data-rule="${key}" data-id="${p.id}">${esc(p.name)} <small>${about(p)}</small></button>`).join('')
+      || `<span class="none">${hit.length ? (key[0] === 'a' ? '이미 추가한 사람입니다' : '이미 수동 지정된 사람입니다') : '배정할 명단에 없는 이름입니다'}</span>`;
     box.hidden = !q; input.setAttribute('aria-expanded', String(!!q));
   }
-  function addTo(i, ids, note) {
-    S.rules[i].ids.push(...ids); ruleNote = note ? { [i]: note } : {};
+  function addTo(key, ids, note) {
+    ruleAt(key).ids.push(...ids); ruleNote = note ? { [key]: note } : {};
     save(); refresh();
-    const f = document.querySelector(`[data-find="${i}"]`); if (f) f.focus();
+    const f = document.querySelector(`[data-find="${key}"]`); if (f) f.focus();
   }
   // 이름 여러 개를 붙여넣으면 한 번에 추가한다. 동명이인은 고르게 남겨 둔다.
-  function pasteNames(i, text) {
-    const used = taken(), ppl = people().filter((p) => p.use), ids = [], miss = [];
+  function pasteNames(key, text) {
+    const used = taken(key), ppl = people().filter((p) => p.use), ids = [], miss = [];
     text.split(/[\n\t,;\/]+/).map((t) => t.trim()).filter(Boolean).forEach((t) => {
       const m = ppl.filter((p) => nameKey(p.name) === nameKey(t) && !used.has(p.id) && !ids.includes(p.id));
       if (m.length === 1) ids.push(m[0].id); else miss.push(t);
     });
-    addTo(i, ids, miss.length ? `추가하지 못한 이름: ${miss.join(', ')} (명단에 없거나, 이미 지정했거나, 동명이인)` : '');
+    addTo(key, ids, miss.length ? `추가하지 못한 이름: ${miss.join(', ')} (명단에 없거나, 이미 지정했거나, 동명이인)` : '');
   }
 
   /* ---------- 파일 ---------- */
   function setFile(name, sheets) {
-    // 새 명단을 올려도 이름과 생년월일이 같은 사람의 수동 지정은 이어 간다.
-    const key = (p) => nameKey(p.name) + '|' + p.rawBirth, old = new Map(S.rules.length ? people().map((p) => [p.id, p]) : []);
+    // 새 명단을 올려도 이름과 생년월일이 같은 사람의 수동 지정과 분리 지정은 이어 간다.
+    const every = [...S.rules, ...S.aparts], key = (p) => nameKey(p.name) + '|' + p.rawBirth, old = new Map(every.length ? people().map((p) => [p.id, p]) : []);
     const best = sheets.map((s, i) => ({ i, ...Sheet.findHeader(s.rows) })).sort((a, b) => b.hits - a.hits)[0];
     S.file = { name, sheets, sheet: best.i, header: best.row, map: Sheet.guessColumns(sheets[best.i].rows[best.row]) };
     S.fixes = {}; S.result = null; S.seen = 0; ruleNote = {};
-    if (S.rules.length) {
+    if (every.length) {
       const now = new Map(), twice = new Set();
       people().forEach((p) => { const k = key(p); if (now.has(k)) twice.add(k); now.set(k, p.id); });
       const lost = [];
-      S.rules.forEach((r) => (r.ids = r.ids.flatMap((id) => {
+      every.forEach((r) => (r.ids = r.ids.flatMap((id) => {
         const p = old.get(id), k = p && key(p);
         if (p && now.has(k) && !twice.has(k)) return [now.get(k)];
         if (p) lost.push(p.name);
         return [];
       })));
-      S.rules = S.rules.filter((r) => r.ids.length);
-      if (lost.length) notice = `새 명단에서 찾지 못해 수동 지정에서 뺀 사람: ${lost.join(', ')}`;
+      S.rules = S.rules.filter((r) => r.ids.length); S.aparts = S.aparts.filter((r) => r.ids.length);
+      if (lost.length) notice = `새 명단에서 찾지 못해 수동 지정이나 분리 지정에서 뺀 사람: ${[...new Set(lost)].join(', ')}`;
     }
     save(); renderSetup();
   }
@@ -498,6 +543,7 @@
     // 수동 지정 예: 한 명은 3구역으로, 세 명은 구역 상관없이 함께
     const ids = (lo, hi) => rows.slice(1).map((r, i) => [i, +r[2].slice(0, 4)]).filter((x) => x[1] >= lo && x[1] <= hi).map((x) => x[0]);
     st.rules = [{ ids: ids(2001, 2008).slice(0, 1), to: st.bands[0].districts[2].id }, { ids: ids(1995, 2000).slice(0, 3), to: '' }];
+    st.aparts = [{ ids: ids(1986, 1994).slice(0, 2) }];
     return st;
   }
   function demoFile() {
@@ -561,10 +607,11 @@
     addB: () => { S.bands.push({ from: null, to: null, districts: [blank()] }); changed(); },
     delB: (d) => { const b = S.bands[d.band]; if (b.districts.some((x) => x.name || x.leader || x.vice) && !confirm(`${bandLabel(b)}과 그 안의 구역 ${b.districts.length}개를 삭제할까요?`)) return; S.bands.splice(d.band, 1); changed(); },
     use: (d) => { (S.fixes[d.id] = S.fixes[d.id] || {}).use = !!d.use; save(); refresh(); },
-    addR: () => { S.rules.push({ ids: [], to: '' }); addTo(S.rules.length - 1, []); },
-    delR: (d) => { S.rules.splice(d.rule, 1); ruleNote = {}; save(); refresh(); },
-    pickP: (d) => addTo(+d.rule, [+d.id]),
-    unpick: (d) => { const r = S.rules[d.rule]; r.ids = r.ids.filter((id) => id !== +d.id); ruleNote = {}; save(); refresh(); },
+    addR: () => { S.rules.push({ ids: [], to: '' }); addTo('r' + (S.rules.length - 1), []); },
+    addA: () => { S.aparts.push({ ids: [] }); addTo('a' + (S.aparts.length - 1), []); },
+    delR: (d) => { listOf(d.rule).splice(d.rule.slice(1), 1); ruleNote = {}; save(); refresh(); },
+    pickP: (d) => addTo(d.rule, [+d.id]),
+    unpick: (d) => { const r = ruleAt(d.rule); r.ids = r.ids.filter((id) => id !== +d.id); ruleNote = {}; save(); refresh(); },
     reset: () => { if (DEMO) { S = demoState(); ruleNote = {}; changed(); window.scrollTo(0, 0); } else if (confirm('구역 설정, 명단, 뽑기 결과를 모두 지울까요? 되돌릴 수 없습니다.')) { S = fresh(); changed(); window.scrollTo(0, 0); } },
   };
   document.addEventListener('click', (e) => { if (!e.target.closest('.find')) document.querySelectorAll('.sug').forEach((x) => (x.hidden = true)); });
@@ -592,7 +639,7 @@
     const t = e.target, d = t.dataset;
     if (t.id === 'file') { loadFile(t.files[0]); t.value = ''; }
     else if (d.map) { S.file.map[d.map] = +t.value; t.classList.toggle('bad', +t.value < 0); save(); refresh(); }
-    else if (d.sheet != null) { const f = S.file; f.sheet = +t.value; const h = Sheet.findHeader(f.sheets[f.sheet].rows); f.header = h.row; f.map = Sheet.guessColumns(f.sheets[f.sheet].rows[h.row]); S.fixes = {}; S.rules = []; changed(); }
+    else if (d.sheet != null) { const f = S.file; f.sheet = +t.value; const h = Sheet.findHeader(f.sheets[f.sheet].rows); f.header = h.row; f.map = Sheet.guessColumns(f.sheets[f.sheet].rows[h.row]); S.fixes = {}; S.rules = []; S.aparts = []; changed(); }
     else if (d.keep != null) { S.keep = +t.value; save(); refresh(); }
     else if (d.to != null) { S.rules[d.to].to = t.value; ruleNote = {}; save(); refresh(); }
     else if (d.fix === 'gender') { (S.fixes[d.id] = S.fixes[d.id] || {}).gender = t.value || null; save(); refresh(); }
@@ -600,7 +647,7 @@
   // 엑셀에서 복사한 여러 칸을 구역 표에 한 번에 붙여넣기 (나이대를 넘어 아래 구역까지 이어진다)
   document.addEventListener('paste', (e) => {
     const d = e.target.dataset || {}, text = e.clipboardData.getData('text');
-    if (d.find != null && /[\n\t,;\/]/.test(text.trim())) { e.preventDefault(); pasteNames(+d.find, text); return; }
+    if (d.find != null && /[\n\t,;\/]/.test(text.trim())) { e.preventDefault(); pasteNames(d.find, text); return; }
     if (d.d == null || !/[\t\n]/.test(text.trim())) return;
     e.preventDefault();
     const keys = ['name', 'leader', 'vice'], flat = S.bands.flatMap((b) => b.districts), c0 = keys.indexOf(d.k);
