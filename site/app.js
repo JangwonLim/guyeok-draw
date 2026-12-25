@@ -172,7 +172,7 @@
   }
 
   /* ---------- 그림 ---------- */
-  const COMBO = [['g', 'l'], ['l', 'b'], ['b', 'l'], ['s', 'g'], ['b', 's'], ['l', 'g'], ['s', 'b'], ['g', 's']];
+  const COMBO = [['b', 'bt'], ['s', 'st'], ['g', 'gt'], ['s', 'b'], ['b', 's'], ['g', 'b']];
   const combo = (no) => COMBO[(no - 1) % COMBO.length];
   function leaf(n, w, h, ang, fill) {
     const f = (v) => v.toFixed(1), step = (h * .74) / n, t = step * .5;
